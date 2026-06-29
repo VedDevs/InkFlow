@@ -1,16 +1,12 @@
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainterPath, QPen, QBrush
+# from PySide6.QtGui import QPainterPath, QPen, QBrush
 from PySide6.QtWidgets import QGraphicsScene,QGraphicsView, QGraphicsPathItem, QScrollBar
+from tools.pen_tool import PenTool
 
 class Canvas(QGraphicsView):
     def __init__(self):
         super().__init__()
-        #drawing
-        self.drawing = False
-        self.last_point = None
-        self.has_moved = False
-        
         #Panning
         self.panning = False
         self.pan_start = None
@@ -21,17 +17,6 @@ class Canvas(QGraphicsView):
         self.zoom_factor = 1.1
         self.min_zoom = 0.2
         self.max_zoom = 10.0
-        
-        #line tools
-        self.current_path = None
-        self.current_path_item = None
-
-        self.pen = QPen(Qt.black)
-        self.pen.setWidth(3)
-
-        # Make strokes look smooth
-        self.pen.setCapStyle(Qt.RoundCap)
-        self.pen.setJoinStyle(Qt.RoundJoin)
 
         # Create the scene
         self.scene = QGraphicsScene(self)
@@ -41,11 +26,21 @@ class Canvas(QGraphicsView):
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setFocusPolicy(Qt.StrongFocus)  # To capture key events
         self.setFocus()  # Set focus to the view to capture key events
+        
+        
+        # Making a Tools Registry to manage different tools
+        self.tools = {
+            "pen" : PenTool(self)
+        }
+        
+        # Setting the active tool to PenTool by default
+        self.active_tool = self.tools["pen"]
 
         # Configure the view
         self.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        
     def mousePressEvent(self, event):
         if event.button() == Qt.MiddleButton or (event.button() == Qt.LeftButton and self.space_pressed):
             self.panning = True
@@ -53,31 +48,8 @@ class Canvas(QGraphicsView):
             self.setCursor(Qt.ClosedHandCursor)
             return
         elif event.button() == Qt.LeftButton:
-            self.drawing = True
-            self.has_moved = False
-
-            self.last_point = self.mapToScene(event.position().toPoint())
-            # print("PRESS:", self.last_point)
-
-            # Create a new path for this stroke
-            self.current_path = QPainterPath()
-
-            # Start the path at the mouse position
-            self.current_path.moveTo(self.last_point)
-
-            # Create a graphics item to display the path
-            self.current_path_item = QGraphicsPathItem()
-
-            # Give it our pen
-            self.current_path_item.setPen(self.pen)
-
-            # Set its path
-            self.current_path_item.setPath(self.current_path)
-
-            # Add it to the scene
-            self.scene.addItem(self.current_path_item)
-            # print("PRESS:", self.mapToScene(event.position().toPoint()))
-        
+            self.active_tool.mousePressEvent(event)
+            return
         
         
         super().mousePressEvent(event)
@@ -105,19 +77,7 @@ class Canvas(QGraphicsView):
             return
 
         # Drawing
-        if self.drawing:
-            # Get the current mouse position in scene coordinates
-            current_point = self.mapToScene(event.position().toPoint())
-
-            # Extend the path to the new point
-            self.current_path.lineTo(current_point)
-
-            # Update the graphics item so the scene redraws it
-            self.current_path_item.setPath(self.current_path)
-
-            # Remember this point for the next movement
-            self.last_point = current_point
-            self.has_moved = True
+        self.active_tool.mouseMoveEvent(event)
 
         super().mouseMoveEvent(event)
      
@@ -133,37 +93,19 @@ class Canvas(QGraphicsView):
             return
 
         # Stop drawing
-        if self.drawing and event.button() == Qt.LeftButton:
-            if not self.has_moved:
-                # Draw a dot
-                print("dot")
-                brush = QBrush(self.pen.color())
-                dot_width = self.pen.width()
-                radius = dot_width / 2
-
-                x = self.last_point.x() - radius
-                y = self.last_point.y() - radius
-
-                self.scene.addEllipse(
-                    x,
-                    y,
-                    dot_width,
-                    dot_width,
-                    self.pen,
-                    brush
-                )
-
-            self._reset_drawing_state()
+        if event.button() == Qt.LeftButton:
+            
+            self.active_tool.mouseReleaseEvent(event)
 
         super().mouseReleaseEvent(event)
         
-    def _reset_drawing_state(self):
-        self.has_moved = False
+    # def _reset_drawing_state(self):
+    #     self.has_moved = False
             
-        self.drawing = False
-        self.current_path = None
-        self.current_path_item = None
-        self.last_point = None
+    #     self.drawing = False
+    #     self.current_path = None
+    #     self.current_path_item = None
+    #     self.last_point = None
         
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Space:
